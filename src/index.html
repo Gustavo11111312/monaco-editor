@@ -1,1 +1,604 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<title>Luau Web2View Editor</title>
+<style>
+  :root{
+    --bg-void: #0a0612;
+    --bg-panel: #120a22;
+    --bg-tab: #170f2b;
+    --bg-tab-active: #1e1338;
+    --purple: #8b5cf6;
+    --purple-deep: #6d28d9;
+    --blue: #3b82f6;
+    --blue-glow: #60a5fa;
+    --text-main: #e6e0ff;
+    --text-dim: #8478a8;
+    --border: #2a1d4a;
+    --accent-line: linear-gradient(90deg, #6d28d9 0%, #8b5cf6 45%, #3b82f6 100%);
+  }
 
+  *{ box-sizing:border-box; }
+
+  html,body{
+    margin:0; padding:0; height:100%; width:100%;
+    background:
+      radial-gradient(900px 500px at 10% -15%, rgba(109,40,217,0.08), transparent 60%),
+      radial-gradient(800px 550px at 105% 15%, rgba(59,130,246,0.06), transparent 55%),
+      linear-gradient(165deg, #060409 0%, #08050e 45%, #06070d 100%);
+    font-family: 'Inter', 'Segoe UI', -apple-system, sans-serif;
+    overflow:hidden;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  .app-shell{
+    display:flex; flex-direction:column; height:100vh; width:100vw;
+    position:relative;
+  }
+
+  @keyframes flowGlow{
+    0%{ background-position:0% 50%; }
+    100%{ background-position:200% 50%; }
+  }
+
+  /* ---------- Tab bar ---------- */
+  .tabbar{
+    display:flex;
+    align-items:flex-end;
+    gap:2px;
+    padding: 8px 10px 0 10px;
+    background: linear-gradient(180deg, rgba(23,15,43,0.9), rgba(18,10,34,0.7));
+    border-bottom:1px solid var(--border);
+    flex-shrink:0;
+    overflow-x:auto;
+    scrollbar-width:none;
+  }
+  .tabbar::-webkit-scrollbar{ display:none; }
+
+  .tab{
+    position:relative;
+    display:flex;
+    align-items:center;
+    gap:8px;
+    padding:9px 14px 10px 14px;
+    border-radius:10px 10px 0 0;
+    background: var(--bg-tab);
+    color: var(--text-dim);
+    font-size:13px;
+    font-weight:500;
+    cursor:pointer;
+    white-space:nowrap;
+    border:1px solid transparent;
+    border-bottom:none;
+    transform: translateY(4px) scale(0.98);
+    opacity:0.72;
+    transition: transform 0.28s cubic-bezier(.2,.9,.25,1.15),
+                opacity 0.25s ease,
+                background 0.3s ease,
+                color 0.25s ease,
+                box-shadow 0.3s ease;
+  }
+  .tab:hover{
+    opacity:1;
+    color: var(--text-main);
+    transform: translateY(1px) scale(1);
+  }
+  .tab.active{
+    background: linear-gradient(180deg, var(--bg-tab-active), #170f2b);
+    color: #fff;
+    opacity:1;
+    transform: translateY(0px) scale(1);
+    border-color: var(--border);
+    box-shadow: 0 -6px 18px -6px rgba(139,92,246,0.45), inset 0 1px 0 rgba(255,255,255,0.04);
+  }
+  .tab.active::after{
+    content:"";
+    position:absolute;
+    left:14%; right:14%; bottom:-1px;
+    height:2px;
+    border-radius:2px;
+    background: linear-gradient(90deg, var(--purple-deep), var(--blue));
+    opacity:0.85;
+  }
+  .tab .dot{
+    width:8px; height:8px; border-radius:50%;
+    background: linear-gradient(135deg, var(--purple), var(--blue));
+    box-shadow:0 0 6px rgba(139,92,246,0.8);
+    flex-shrink:0;
+    transition: transform 0.3s ease;
+  }
+  .tab.active .dot{ transform: scale(1.15); }
+
+  .tab .close{
+    width:16px; height:16px;
+    border-radius:5px;
+    display:flex; align-items:center; justify-content:center;
+    font-size:12px;
+    color: var(--text-dim);
+    opacity:0;
+    transition: opacity 0.2s ease, background 0.2s ease, color 0.2s ease;
+  }
+  .tab:hover .close{ opacity:0.8; }
+  .tab .close:hover{ background: rgba(139,92,246,0.25); color:#fff; }
+
+  .tab.entering{
+    animation: tabIn 0.32s cubic-bezier(.2,.9,.25,1.2);
+  }
+  @keyframes tabIn{
+    0%{ opacity:0; transform: translateY(10px) scale(0.85); }
+    100%{ opacity:1; transform: translateY(0) scale(1); }
+  }
+
+  .tab-new{
+    display:flex; align-items:center; justify-content:center;
+    width:30px; height:30px; margin:0 0 6px 4px;
+    border-radius:8px;
+    color: var(--text-dim);
+    cursor:pointer;
+    font-size:16px;
+    transition: background 0.25s ease, color 0.25s ease, transform 0.2s ease;
+  }
+  .tab-new:hover{
+    background: rgba(139,92,246,0.18);
+    color:#fff;
+    transform: rotate(90deg);
+  }
+
+  /* ---------- Editor area ---------- */
+  .editor-wrap{
+    flex:1;
+    position:relative;
+    min-height:0;
+    background: var(--bg-panel);
+  }
+  #monaco-container{
+    position:absolute; inset:0;
+  }
+
+  /* ---------- Status bar ---------- */
+  .statusbar{
+    flex-shrink:0;
+    height:26px;
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    padding:0 14px;
+    font-size:11.5px;
+    color: var(--text-dim);
+    background: linear-gradient(90deg, #0d0817, #0a0d17);
+    border-top:1px solid var(--border);
+    color: var(--text-dim);
+    letter-spacing:0.2px;
+  }
+  .statusbar span{ color:#a99fd6; }
+  .statusbar span span{ color:#7c72a3; }
+  .statusbar span{ display:flex; align-items:center; gap:6px; opacity:0.95; }
+  .statusbar .sep{ opacity:0.5; margin:0 4px; }
+
+  /* Monaco overrides for smooth text feel */
+  .monaco-editor, .monaco-editor .margin, .monaco-editor-background{
+    background-color: #120a22 !important;
+  }
+  .monaco-editor{
+    -webkit-font-smoothing: antialiased;
+  }
+</style>
+</head>
+<body>
+
+<div class="app-shell">
+  <div class="tabbar" id="tabbar"></div>
+
+  <div class="editor-wrap">
+    <div id="monaco-container"></div>
+  </div>
+
+  <div class="statusbar">
+    <span>⛃ Luau <span class="sep">|</span> <span id="status-file">Script.luau</span></span>
+    <span id="status-pos">Ln 1, Col 1 <span class="sep">|</span> Espaços: 4 <span class="sep">|</span> UTF-8</span>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.47.0/min/vs/loader.min.js"></script>
+<script>
+require.config({ paths: { vs: 'https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.47.0/min/vs' } });
+
+const files = [
+  {
+    name: "Script.luau",
+    value:
+`--!strict
+-- Exemplo de script Luau para Roblox
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local function onPlayerAdded(player: Player)
+	print(player.Name .. " entrou no jogo!")
+
+	local leaderstats = Instance.new("Folder")
+	leaderstats.Name = "leaderstats"
+	leaderstats.Parent = player
+
+	local coins = Instance.new("IntValue")
+	coins.Name = "Coins"
+	coins.Value = 0
+	coins.Parent = leaderstats
+end
+
+Players.PlayerAdded:Connect(onPlayerAdded)
+
+task.wait(1)
+print("Servidor iniciado com sucesso.")
+`
+  },
+  {
+    name: "Module.luau",
+    value:
+`local Module = {}
+
+function Module.new(name: string, health: number)
+	local self = setmetatable({}, { __index = Module })
+	self.Name = name
+	self.Health = health
+	return self
+end
+
+function Module:TakeDamage(amount: number)
+	self.Health = math.max(0, self.Health - amount)
+	if self.Health <= 0 then
+		print(self.Name .. " foi derrotado!")
+	end
+end
+
+return Module
+`
+  },
+  {
+    name: "Config.luau",
+    value:
+`return {
+	MaxPlayers = 12,
+	RoundTime = 180,
+	Map = "Ilha_01",
+	Debug = false,
+}
+`
+  }
+];
+
+let editor;
+let models = [];
+let activeIndex = 0;
+
+require(['vs/editor/editor.main'], function () {
+
+  // ---------- Registrar linguagem Luau ----------
+  monaco.languages.register({ id: 'luau' });
+
+  monaco.languages.setMonarchTokensProvider('luau', {
+    defaultToken: '',
+    tokenPostfix: '.luau',
+
+    keywords: [
+      'and','break','do','else','elseif','end','false','for','function','if','in',
+      'local','nil','not','or','repeat','return','then','true','until','while',
+      'continue','export','type','typeof','self'
+    ],
+
+    builtins: [
+      'game','workspace','script','Instance','Enum','Vector2','Vector3','CFrame',
+      'Color3','UDim2','UDim','Ray','Region3','BrickColor','TweenInfo',
+      'print','warn','error','pairs','ipairs','next','tostring','tonumber',
+      'pcall','xpcall','select','require','unpack','table','string','math',
+      'os','coroutine','task','wait','spawn','delay','Instance.new',
+      'setmetatable','getmetatable','rawget','rawset','rawequal'
+    ],
+
+    operators: [
+      '+','-','*','/','%','^','#','==','~=','<=','>=','<','>','=',
+      '(',')','{','}','[',']',';',':',',','.','..','...'
+    ],
+
+    symbols: /[=><!~?:&|+\-*\/\^%#.]+/,
+
+    tokenizer: {
+      root: [
+        [/[a-zA-Z_]\w*/, {
+          cases: {
+            '@keywords': 'keyword',
+            '@builtins': 'type.identifier',
+            '@default': 'identifier'
+          }
+        }],
+
+        { include: '@whitespace' },
+
+        [/--\[(=*)\[/, { token: 'comment', next: '@commentBlock' }],
+        [/--.*$/, 'comment'],
+
+        [/\[(=*)\[/, { token: 'string', next: '@stringBlock' }],
+
+        [/\d+\.\d+([eE][\-+]?\d+)?/, 'number.float'],
+        [/0[xX][0-9a-fA-F]+/, 'number.hex'],
+        [/\d+/, 'number'],
+
+        [/"([^"\\]|\\.)*$/, 'string.invalid'],
+        [/'([^'\\]|\\.)*$/, 'string.invalid'],
+        [/"/, { token: 'string.quote', next: '@stringDouble' }],
+        [/'/, { token: 'string.quote', next: '@stringSingle' }],
+
+        [/@symbols/, {
+          cases: {
+            '@operators': 'operator',
+            '@default': ''
+          }
+        }],
+
+        [/[{}()\[\]]/, '@brackets'],
+      ],
+
+      whitespace: [
+        [/[ \t\r\n]+/, 'white'],
+      ],
+
+      commentBlock: [
+        [/[^\]]+/, 'comment'],
+        [/\]\]/, { token: 'comment', next: '@pop' }],
+        [/./, 'comment'],
+      ],
+
+      stringBlock: [
+        [/[^\]]+/, 'string'],
+        [/\]\]/, { token: 'string', next: '@pop' }],
+        [/./, 'string'],
+      ],
+
+      stringDouble: [
+        [/[^\\"]+/, 'string'],
+        [/\\./, 'string.escape'],
+        [/"/, { token: 'string.quote', next: '@pop' }]
+      ],
+
+      stringSingle: [
+        [/[^\\']+/, 'string'],
+        [/\\./, 'string.escape'],
+        [/'/, { token: 'string.quote', next: '@pop' }]
+      ],
+    }
+  });
+
+  monaco.languages.setLanguageConfiguration('luau', {
+    comments: { lineComment: '--', blockComment: ['--[[', ']]'] },
+    brackets: [['{','}'], ['[',']'], ['(',')']],
+    autoClosingPairs: [
+      { open: '{', close: '}' },
+      { open: '[', close: ']' },
+      { open: '(', close: ')' },
+      { open: '"', close: '"' },
+      { open: "'", close: "'" },
+    ],
+    indentationRules: {
+      increaseIndentPattern: /^\s*(function|if|for|while|repeat|do)\b(?!.*\bend\b).*$/,
+      decreaseIndentPattern: /^\s*(end|else|elseif|until)\b/
+    }
+  });
+
+  // ---------- Autocomplete Roblox / Luau ----------
+  monaco.languages.registerCompletionItemProvider('luau', {
+    triggerCharacters: ['.', ':'],
+    provideCompletionItems: function (model, position) {
+      const word = model.getWordUntilPosition(position);
+      const range = {
+        startLineNumber: position.lineNumber,
+        endLineNumber: position.lineNumber,
+        startColumn: word.startColumn,
+        endColumn: word.endColumn
+      };
+
+      const kw = monaco.languages.CompletionItemKind.Keyword;
+      const fn = monaco.languages.CompletionItemKind.Function;
+      const cls = monaco.languages.CompletionItemKind.Class;
+      const prop = monaco.languages.CompletionItemKind.Property;
+      const snip = monaco.languages.CompletionItemKind.Snippet;
+      const IST = monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet;
+
+      const suggestions = [
+        { label:'local function', kind: snip, insertText:'local function ${1:nome}(${2:args})\n\t${0}\nend', insertTextRules: IST, range, detail:'Declarar função local' },
+        { label:'function', kind: snip, insertText:'function ${1:nome}(${2:args})\n\t${0}\nend', insertTextRules: IST, range },
+        { label:'if then', kind: snip, insertText:'if ${1:condicao} then\n\t${0}\nend', insertTextRules: IST, range },
+        { label:'if else', kind: snip, insertText:'if ${1:condicao} then\n\t${2}\nelse\n\t${0}\nend', insertTextRules: IST, range },
+        { label:'for i', kind: snip, insertText:'for i = 1, ${1:10} do\n\t${0}\nend', insertTextRules: IST, range },
+        { label:'for pairs', kind: snip, insertText:'for key, value in pairs(${1:tabela}) do\n\t${0}\nend', insertTextRules: IST, range },
+        { label:'for ipairs', kind: snip, insertText:'for index, value in ipairs(${1:tabela}) do\n\t${0}\nend', insertTextRules: IST, range },
+        { label:'while do', kind: snip, insertText:'while ${1:condicao} do\n\t${0}\nend', insertTextRules: IST, range },
+        { label:'pcall', kind: snip, insertText:'local ok, err = pcall(function()\n\t${0}\nend)', insertTextRules: IST, range },
+
+        { label:'game', kind: cls, insertText:'game', range, detail:'Serviço raiz do jogo' },
+        { label:'workspace', kind: cls, insertText:'workspace', range },
+        { label:'script', kind: cls, insertText:'script', range },
+        { label:'GetService', kind: fn, insertText:'GetService("${1:ServiceName}")', insertTextRules: IST, range, detail:'game:GetService(...)' },
+        { label:'Instance.new', kind: fn, insertText:'Instance.new("${1:ClassName}")', insertTextRules: IST, range },
+        { label:'WaitForChild', kind: fn, insertText:'WaitForChild("${1:Nome}")', insertTextRules: IST, range },
+        { label:'FindFirstChild', kind: fn, insertText:'FindFirstChild("${1:Nome}")', insertTextRules: IST, range },
+        { label:'Connect', kind: fn, insertText:'Connect(function(${1})\n\t${0}\nend)', insertTextRules: IST, range, detail:'Conectar evento (RBXScriptSignal)' },
+
+        { label:'Vector3.new', kind: fn, insertText:'Vector3.new(${1:0}, ${2:0}, ${3:0})', insertTextRules: IST, range },
+        { label:'CFrame.new', kind: fn, insertText:'CFrame.new(${1:0}, ${2:0}, ${3:0})', insertTextRules: IST, range },
+        { label:'Color3.fromRGB', kind: fn, insertText:'Color3.fromRGB(${1:255}, ${2:255}, ${3:255})', insertTextRules: IST, range },
+        { label:'UDim2.new', kind: fn, insertText:'UDim2.new(${1:0}, ${2:0}, ${3:0}, ${4:0})', insertTextRules: IST, range },
+
+        { label:'task.wait', kind: fn, insertText:'task.wait(${1:1})', insertTextRules: IST, range },
+        { label:'task.spawn', kind: fn, insertText:'task.spawn(function()\n\t${0}\nend)', insertTextRules: IST, range },
+        { label:'print', kind: fn, insertText:'print(${1})', insertTextRules: IST, range },
+        { label:'warn', kind: fn, insertText:'warn(${1})', insertTextRules: IST, range },
+
+        { label:'Players', kind: prop, insertText:'Players', range },
+        { label:'ReplicatedStorage', kind: prop, insertText:'ReplicatedStorage', range },
+        { label:'ServerScriptService', kind: prop, insertText:'ServerScriptService', range },
+        { label:'PlayerAdded', kind: prop, insertText:'PlayerAdded', range },
+        { label:'local', kind: kw, insertText:'local ', range },
+        { label:'return', kind: kw, insertText:'return ', range },
+      ];
+
+      return { suggestions };
+    }
+  });
+
+  // ---------- Tema gradiente preto/roxo/azul ----------
+  monaco.editor.defineTheme('void-nebula', {
+    base: 'vs-dark',
+    inherit: true,
+    rules: [
+      { token: 'comment', foreground: '5c5480', fontStyle: 'italic' },
+      { token: 'keyword', foreground: 'a78bfa', fontStyle: 'bold' },
+      { token: 'string', foreground: '7dd3fc' },
+      { token: 'string.escape', foreground: '60a5fa' },
+      { token: 'number', foreground: 'f0abfc' },
+      { token: 'number.float', foreground: 'f0abfc' },
+      { token: 'number.hex', foreground: 'f0abfc' },
+      { token: 'type.identifier', foreground: '60a5fa', fontStyle: 'bold' },
+      { token: 'identifier', foreground: 'e6e0ff' },
+      { token: 'operator', foreground: 'c4b5fd' },
+      { token: 'delimiter', foreground: '8478a8' },
+    ],
+    colors: {
+      'editor.background': '#120a22',
+      'editor.foreground': '#e6e0ff',
+      'editorLineNumber.foreground': '#4a3d74',
+      'editorLineNumber.activeForeground': '#a78bfa',
+      'editor.selectionBackground': '#3b2a6b88',
+      'editor.inactiveSelectionBackground': '#2a1d4a55',
+      'editorCursor.foreground': '#8b5cf6',
+      'editor.lineHighlightBackground': '#1a1130',
+      'editor.lineHighlightBorder': '#00000000',
+      'editorIndentGuide.background': '#241a3f',
+      'editorIndentGuide.activeBackground': '#4a3d74',
+      'editorWhitespace.foreground': '#251a44',
+      'editorGutter.background': '#120a22',
+      'scrollbarSlider.background': '#8b5cf633',
+      'scrollbarSlider.hoverBackground': '#8b5cf655',
+      'scrollbarSlider.activeBackground': '#8b5cf677',
+      'editorBracketMatch.background': '#3b82f633',
+      'editorBracketMatch.border': '#8b5cf6',
+      'minimap.background': '#0e081a',
+      'editorSuggestWidget.background': '#170f2b',
+      'editorSuggestWidget.border': '#2a1d4a',
+      'editorSuggestWidget.selectedBackground': '#2a1d4a',
+      'editorHoverWidget.background': '#170f2b',
+      'editorHoverWidget.border': '#2a1d4a',
+      'editorWidget.background': '#170f2b',
+    }
+  });
+
+  // ---------- Criar modelos e editor ----------
+  models = files.map(f => ({
+    name: f.name,
+    model: monaco.editor.createModel(f.value, 'luau')
+  }));
+
+  editor = monaco.editor.create(document.getElementById('monaco-container'), {
+    model: models[0].model,
+    theme: 'void-nebula',
+    fontFamily: "'Cascadia Code', 'JetBrains Mono', 'Fira Code', Consolas, monospace",
+    fontLigatures: true,
+    fontSize: 14,
+    lineHeight: 22,
+    smoothScrolling: true,
+    cursorBlinking: 'phase',
+    cursorSmoothCaretAnimation: 'on',
+    minimap: { enabled: true },
+    padding: { top: 14 },
+    scrollBeyondLastLine: false,
+    renderLineHighlight: 'all',
+    automaticLayout: true,
+    tabSize: 4,
+    insertSpaces: true,
+    wordWrap: 'off',
+    bracketPairColorization: { enabled: true },
+    guides: { indentation: true, bracketPairs: true },
+  });
+
+  editor.onDidChangeCursorPosition(e => {
+    document.getElementById('status-pos').innerHTML =
+      `Ln ${e.position.lineNumber}, Col ${e.position.column} <span class="sep">|</span> Espaços: 4 <span class="sep">|</span> UTF-8`;
+  });
+
+  renderTabs();
+});
+
+function renderTabs(){
+  const bar = document.getElementById('tabbar');
+  bar.innerHTML = '';
+
+  models.forEach((f, i) => {
+    const tab = document.createElement('div');
+    tab.className = 'tab' + (i === activeIndex ? ' active' : '');
+    tab.innerHTML = `<span class="dot"></span><span>${f.name}</span><span class="close">✕</span>`;
+
+    tab.addEventListener('click', (e) => {
+      if (e.target.classList.contains('close')) return;
+      switchTab(i);
+    });
+
+    tab.querySelector('.close').addEventListener('click', (e) => {
+      e.stopPropagation();
+      closeTab(i);
+    });
+
+    bar.appendChild(tab);
+  });
+
+  const newBtn = document.createElement('div');
+  newBtn.className = 'tab-new';
+  newBtn.textContent = '+';
+  newBtn.title = 'Novo script Luau';
+  newBtn.addEventListener('click', addTab);
+  bar.appendChild(newBtn);
+}
+
+function switchTab(i){
+  if (i === activeIndex) return;
+  activeIndex = i;
+  editor.setModel(models[i].model);
+  document.getElementById('status-file').textContent = models[i].name;
+  renderTabs();
+}
+
+function closeTab(i){
+  if (models.length === 1) return;
+  models[i].model.dispose();
+  models.splice(i, 1);
+  if (activeIndex >= models.length) activeIndex = models.length - 1;
+  editor.setModel(models[activeIndex].model);
+  document.getElementById('status-file').textContent = models[activeIndex].name;
+  renderTabs();
+}
+
+let newCount = 1;
+function addTab(){
+  const name = `NovoScript${newCount++}.luau`;
+  const model = monaco.editor.createModel(
+    `-- ${name}\n\nlocal function main()\n\t\nend\n\nmain()\n`,
+    'luau'
+  );
+  models.push({ name, model });
+  activeIndex = models.length - 1;
+  editor.setModel(model);
+  document.getElementById('status-file').textContent = name;
+  renderTabs();
+
+  requestAnimationFrame(() => {
+    const tabs = document.querySelectorAll('.tab');
+    const last = tabs[tabs.length - 1];
+    if (last){
+      last.classList.add('entering');
+      setTimeout(() => last.classList.remove('entering'), 350);
+    }
+  });
+}
+</script>
+</body>
+</html>
