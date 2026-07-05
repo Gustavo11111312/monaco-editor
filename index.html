@@ -209,62 +209,7 @@ const files = [
   {
     name: "Script.luau",
     value:
-`--!strict
--- Exemplo de script Luau para Roblox
-
-local Players = game:GetService("Players")
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
-
-local function onPlayerAdded(player: Player)
-	print(player.Name .. " entrou no jogo!")
-
-	local leaderstats = Instance.new("Folder")
-	leaderstats.Name = "leaderstats"
-	leaderstats.Parent = player
-
-	local coins = Instance.new("IntValue")
-	coins.Name = "Coins"
-	coins.Value = 0
-	coins.Parent = leaderstats
-end
-
-Players.PlayerAdded:Connect(onPlayerAdded)
-
-task.wait(1)
-print("Servidor iniciado com sucesso.")
-`
-  },
-  {
-    name: "Module.luau",
-    value:
-`local Module = {}
-
-function Module.new(name: string, health: number)
-	local self = setmetatable({}, { __index = Module })
-	self.Name = name
-	self.Health = health
-	return self
-end
-
-function Module:TakeDamage(amount: number)
-	self.Health = math.max(0, self.Health - amount)
-	if self.Health <= 0 then
-		print(self.Name .. " foi derrotado!")
-	end
-end
-
-return Module
-`
-  },
-  {
-    name: "Config.luau",
-    value:
-`return {
-	MaxPlayers = 12,
-	RoundTime = 180,
-	Map = "Ilha_01",
-	Debug = false,
-}
+`print("Orbit on top!")
 `
   }
 ];
